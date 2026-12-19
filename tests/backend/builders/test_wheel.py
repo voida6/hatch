@@ -268,6 +268,22 @@ class TestDefaultFileSelection:
             assert builder.config.default_packages() == []
             assert builder.config.default_only_include() == []
 
+    @pytest.mark.parametrize(("option", "destination"), [("shared-scripts", "scripts"), ("shared-data", "data")])
+    def test_shared_files_only(self, temp_dir, option, destination):
+        config = {"project": {"name": "my-app", "version": "0.0.1"}}
+        shared_files = {"payload.txt": "payload.txt"}
+        config["tool"] = {"hatch": {"build": {"targets": {"wheel": {option: shared_files}}}}}
+        builder = WheelBuilder(str(temp_dir), config=config)
+        (temp_dir / "payload.txt").write_text("shared payload")
+        (temp_dir / "unrelated.txt").write_text("not part of the wheel")
+
+        wheel = next(builder.build(directory=str(temp_dir / "dist")))
+
+        with zipfile.ZipFile(wheel) as archive:
+            assert archive.read(f"my_app-0.0.1.data/{destination}/payload.txt") == b"shared payload"
+            assert "payload.txt" not in archive.namelist()
+            assert "unrelated.txt" not in archive.namelist()
+
     def test_artifacts_build_data_considered_selection(self, temp_dir):
         config = {"project": {"name": "my-app", "version": "0.0.1"}}
         builder = WheelBuilder(str(temp_dir), config=config)
